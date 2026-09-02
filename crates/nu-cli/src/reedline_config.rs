@@ -1332,6 +1332,20 @@ fn edit_from_record(
             let right = extract_char(value)?;
             EditCommand::CopyAroundPair { left, right }
         }
+        Ok(ECD::InsertPair) => {
+            let value = extract_value("open", record, span)?;
+            let open = extract_char(value)?;
+            let value = extract_value("close", record, span)?;
+            let close = extract_char(value)?;
+            EditCommand::InsertPair { open, close }
+        }
+        Ok(ECD::BackspacePair) => {
+            let value = extract_value("open", record, span)?;
+            let open = extract_char(value)?;
+            let value = extract_value("close", record, span)?;
+            let close = extract_char(value)?;
+            EditCommand::BackspacePair { open, close }
+        }
         Ok(ECD::CopyTextObject) => EditCommand::CopyTextObject {
             text_object: parse_text_object(record, config, span)?,
         },
@@ -1490,6 +1504,10 @@ pub(crate) fn display_edit_command(edit: EditCommandDiscriminants) -> Option<&'s
         ECD::CopyInsidePair => "CopyInsidePair left: <char>, right <char>",
         ECD::CutAroundPair => "CutAroundPair left: <char>, right <char>",
         ECD::CopyAroundPair => "CopyAroundPair left: <char>, right <char>",
+        ECD::InsertPair => "InsertPair open: <char>, close: <char>",
+        // Deletes both halves only with the cursor between them and nothing in
+        // between; anywhere else the keystroke does nothing.
+        ECD::BackspacePair => "BackspacePair open: <char>, close: <char>",
         ECD::CutTextObject => "CutTextObject scope: <string>, object_type: <string>",
         ECD::CopyTextObject => "CopyTextObject scope: <string>, object_type: <string>",
         ECD::Move => {
