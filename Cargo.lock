@@ -7621,7 +7621,7 @@ dependencies = [
 [[package]]
 name = "reedline"
 version = "0.53.0"
-source = "git+https://github.com/kronberger-droid/reedline?branch=frame-painter-daily#c50ed5dd6af62966c0a41d53d335dff7e1547ea3"
+source = "git+https://github.com/kronberger-droid/reedline?branch=feat%2Fframe-painter-v2#03a4115fffa3380559ff8b65c76251b1c94fae42"
 dependencies = [
  "arboard",
  "crossterm",
