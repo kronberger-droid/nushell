@@ -27,6 +27,10 @@ use reedline::{
 };
 use std::{str::FromStr, sync::Arc};
 
+mod active;
+
+pub(crate) use active::active_keybindings;
+
 // Adds all menus from `$env.config.menus` (defaults live on `Config::default()`).
 pub(crate) fn add_menus(
     mut line_editor: Reedline,
@@ -582,6 +586,19 @@ struct KeybindingTables {
 }
 
 impl KeybindingTables {
+    /// Reedline's own bindings, which `$env.config.keybindings` is laid over.
+    fn reedline_defaults() -> Self {
+        Self {
+            emacs: default_emacs_keybindings(),
+            vi_insert: default_vi_insert_keybindings(),
+            vi_normal: default_vi_normal_keybindings(),
+            vi_visual: default_vi_visual_keybindings(),
+            helix_insert: default_helix_insert_keybindings(),
+            helix_normal: default_helix_normal_keybindings(),
+            helix_select: default_helix_select_keybindings(),
+        }
+    }
+
     /// The table reedline keeps for `mode`.
     fn table_mut(&mut self, mode: EditModeName) -> &mut Keybindings {
         match mode {
@@ -593,6 +610,19 @@ impl KeybindingTables {
             EditModeName::HelixNormal => &mut self.helix_normal,
             EditModeName::HelixSelect => &mut self.helix_select,
         }
+    }
+}
+
+/// A mode as a keybinding's `mode` and a `SwitchMode` event's `mode` name it.
+fn mode_name(mode: EditModeName) -> &'static str {
+    match mode {
+        EditModeName::Emacs => "emacs",
+        EditModeName::ViInsert => "vi_insert",
+        EditModeName::ViNormal => "vi_normal",
+        EditModeName::ViVisual => "vi_visual",
+        EditModeName::HelixInsert => "helix_insert",
+        EditModeName::HelixNormal => "helix_normal",
+        EditModeName::HelixSelect => "helix_select",
     }
 }
 
@@ -637,32 +667,55 @@ fn crossterm_key_code(code: KeyCodeSpec) -> KeyCode {
     }
 }
 
-/// Writes a `$env.config.keybindings` entry into the table of each mode it names.
+/// A `$env.config.keybindings` entry in reedline's terms.
+struct ResolvedKeybinding {
+    /// The modes whose tables the entry writes to, never empty.
+    modes: Vec<EditModeName>,
+    modifier: KeyModifiers,
+    key_code: KeyCode,
+    /// What the key does, or `None` for an entry that unbinds it.
+    event: Option<ReedlineEvent>,
+}
+
+/// Reads a `$env.config.keybindings` entry, or `None` for one that names no mode.
 ///
 /// The key and the modes are read by `nu-protocol`, which also checks them when
 /// the list is assigned. The `event` can only be read here, with reedline's types.
+fn resolve_keybinding(
+    keybinding: &ParsedKeybinding,
+    config: &Config,
+) -> Result<Option<ResolvedKeybinding>, ShellError> {
+    let modes = keybinding.modes()?;
+    // An entry without a mode binds nothing, so its event is not read. Its key
+    // was still checked when the list was assigned.
+    if modes.is_empty() {
+        return Ok(None);
+    }
+
+    Ok(Some(ResolvedKeybinding {
+        modes,
+        modifier: crossterm_modifiers(&keybinding.modifiers()?),
+        key_code: crossterm_key_code(keybinding.key_code()?),
+        event: parse_event(&keybinding.event, config)?,
+    }))
+}
+
+/// Writes a `$env.config.keybindings` entry into the table of each mode it names.
 fn add_keybinding(
     keybinding: &ParsedKeybinding,
     config: &Config,
     tables: &mut KeybindingTables,
 ) -> Result<(), ShellError> {
-    let modes = keybinding.modes()?;
-    // An entry without a mode binds nothing, so its event is not read. Its key
-    // was still checked when the list was assigned.
-    if modes.is_empty() {
+    let Some(resolved) = resolve_keybinding(keybinding, config)? else {
         return Ok(());
-    }
+    };
 
-    let modifier = crossterm_modifiers(&keybinding.modifiers()?);
-    let keycode = crossterm_key_code(keybinding.key_code()?);
-    let event = parse_event(&keybinding.event, config)?;
-
-    for mode in modes {
+    for mode in resolved.modes {
         let table = tables.table_mut(mode);
-        match &event {
-            Some(event) => table.add_binding(modifier, keycode, event.clone()),
+        match &resolved.event {
+            Some(event) => table.add_binding(resolved.modifier, resolved.key_code, event.clone()),
             None => {
-                table.remove_binding(modifier, keycode);
+                table.remove_binding(resolved.modifier, resolved.key_code);
             }
         }
     }
@@ -675,15 +728,7 @@ pub(crate) fn create_keybindings(config: &Config) -> Result<KeybindingsMode, She
 
     // Reedline base maps stay library-owned; Nushell menu bindings live on
     // `config.keybindings` (including defaults from `Config::default()`).
-    let mut tables = KeybindingTables {
-        emacs: default_emacs_keybindings(),
-        vi_insert: default_vi_insert_keybindings(),
-        vi_normal: default_vi_normal_keybindings(),
-        vi_visual: default_vi_visual_keybindings(),
-        helix_insert: default_helix_insert_keybindings(),
-        helix_normal: default_helix_normal_keybindings(),
-        helix_select: default_helix_select_keybindings(),
-    };
+    let mut tables = KeybindingTables::reedline_defaults();
 
     for keybinding in parsed_keybindings {
         add_keybinding(keybinding, config, &mut tables)?

@@ -1,4 +1,6 @@
 mod commandline_set_prompt;
+mod keybindings_active;
+mod keybindings_explore;
 mod keybindings_list;
 mod nu_highlight;
 

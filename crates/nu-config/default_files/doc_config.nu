@@ -933,6 +933,9 @@ $env.config.hooks.command_not_found = null
 # Default: Nushell menu keybindings (Tab completion, Ctrl-r history menu, F1 help,
 # etc.). Inspect with `$env.config.keybindings`. Reedline's base emacs/vi maps are
 # still applied underneath and are listed by `keybindings default`.
+# `keybindings active` lists what each key ends up bound to once both are
+# applied, and which of the two it comes from. `keybindings explore` shows the
+# same in a TUI, where pressing a key finds its binding.
 #
 # Assigning this list replaces it, defaults included, so add bindings with
 # `++=` to keep the defaults. Assigning only your own entries turns off Tab and
