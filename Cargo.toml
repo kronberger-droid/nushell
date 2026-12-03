@@ -504,6 +504,8 @@ bench = false
 # changing versions in each sub-crate of the workspace is tedious
 [patch.crates-io]
 # reedline = { git = "https://github.com/nushell/reedline", branch = "main" }
+# Local test build against the reedline half of nushell/reedline#1231. Not for merge.
+reedline = { path = "../../../../reedline/.claude/worktrees/lazy-anchor" }
 # nu-ansi-term = { git = "https://github.com/nushell/nu-ansi-term.git", branch = "main" }
 
 # Run all benchmarks with `cargo bench`

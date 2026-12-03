@@ -7790,8 +7790,6 @@ dependencies = [
 [[package]]
 name = "reedline"
 version = "0.52.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3798f88894590a7acdc9a25936605efbde199641f31e8d99248fce72e535638a"
 dependencies = [
  "arboard",
  "chrono",
