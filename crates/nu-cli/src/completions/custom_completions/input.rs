@@ -23,6 +23,8 @@ struct Token {
     kind: &'static str,
     /// Byte range the token occupies on the line; absent for alias-expanded tokens.
     at: Option<(usize, usize)>,
+    /// The token's text: its slice of the line, or the expansion it came from.
+    text: String,
 }
 
 impl Token {
@@ -33,13 +35,11 @@ impl Token {
         is_first: bool,
         is_flag_shape: bool,
     ) -> Self {
+        let text = buffer.get(start..end).unwrap_or_default();
         Self {
-            kind: Self::classify(
-                buffer.get(start..end).unwrap_or_default(),
-                is_first,
-                is_flag_shape,
-            ),
+            kind: Self::classify(text, is_first, is_flag_shape),
             at: Some((start, end)),
+            text: text.to_string(),
         }
     }
 
@@ -48,14 +48,16 @@ impl Token {
         Self {
             kind: Self::classify(text, is_first, is_flag_shape),
             at: None,
+            text: text.to_string(),
         }
     }
 
     /// The closure or subexpression the cursor descends into.
-    fn nesting(range: (usize, usize)) -> Self {
+    fn nesting(buffer: &str, (start, end): (usize, usize)) -> Self {
         Self {
             kind: "block",
-            at: Some(range),
+            at: Some((start, end)),
+            text: buffer.get(start..end).unwrap_or_default().to_string(),
         }
     }
 
@@ -135,7 +137,7 @@ fn context_tokens(context: &Context, level: &CompletionContext) -> Vec<Token> {
     if let Some(descent) = level.descent {
         let start = descent.start.saturating_sub(context.offset);
         let end = descent.end.saturating_sub(context.offset).min(cursor);
-        tokens.push(Token::nesting((start, end)));
+        tokens.push(Token::nesting(context.buffer, (start, end)));
         return tokens;
     }
 
@@ -217,12 +219,13 @@ fn place_value(context: &Context, cursor: Value, target: Value) -> Value {
     Value::record(place, span)
 }
 
-/// Which of `token`, `place`, and `buffer` a completer asked for. The input record is
-/// overloaded on this: each field is computed and handed over only when it is declared, so a
-/// completer is never given -- and never pays for -- a field it did not ask for.
+/// Which of `token`, `tokens`, `place`, and `buffer` a completer asked for. The input record
+/// is overloaded on this: each field is computed and handed over only when it is declared, so
+/// a completer is never given -- and never pays for -- a field it did not ask for.
 #[derive(Debug, Clone, Copy)]
 pub struct DeclaredInputs {
     pub token: bool,
+    pub tokens: bool,
     pub place: bool,
     pub buffer: bool,
 }
@@ -232,6 +235,7 @@ impl DeclaredInputs {
     pub fn all() -> Self {
         Self {
             token: true,
+            tokens: true,
             place: true,
             buffer: true,
         }
@@ -248,23 +252,28 @@ impl DeclaredInputs {
         };
         Self {
             token: declares("token"),
+            tokens: declares("tokens"),
             place: declares("place"),
             buffer: declares("buffer"),
         }
     }
 }
 
-/// Token text/span/kind for replacement range.
-fn token_value(context: &Context) -> Value {
-    let span = context.span;
-    let replacing = to_reedline_span(span, context.offset);
-    let tokens = context
+/// The tokens of the call the cursor is in: the innermost context's.
+fn tokens_at_cursor(context: &Context) -> Vec<Token> {
+    context
         .contexts
         .last()
         .map(|level| context_tokens(context, level))
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
 
-    let kind = locate(&tokens, context.buffer.len())
+/// Token text/span/kind for replacement range.
+fn token_value(context: &Context, tokens: &[Token]) -> Value {
+    let span = context.span;
+    let replacing = to_reedline_span(span, context.offset);
+
+    let kind = locate(tokens, context.buffer.len())
         .map(|(index, _)| index)
         .or_else(|| tokens.len().checked_sub(1))
         .and_then(|index| tokens.get(index))
@@ -283,6 +292,31 @@ fn token_value(context: &Context) -> Value {
     )
 }
 
+/// Every token of the call the cursor is in, head first, as `{text, kind, span}` rows. The
+/// list the old `spans` was, with each token's kind beside it: the trailing empty slot is a
+/// row of its own, and an alias-expanded token has no `span`.
+fn tokens_value(context: &Context, tokens: &[Token]) -> Value {
+    let span = context.span;
+    let rows = tokens
+        .iter()
+        .map(|token| {
+            let at = token.at.map_or_else(
+                || Value::nothing(span),
+                |(start, end)| span_record(start, end, span),
+            );
+            Value::record(
+                record! {
+                    "text" => Value::string(&token.text, span),
+                    "kind" => Value::string(token.kind, span),
+                    "span" => at,
+                },
+                span,
+            )
+        })
+        .collect();
+    Value::list(rows, span)
+}
+
 /// Place: cursor, target, and resolved site.
 fn place_of(context: &Context) -> Value {
     let span = context.span;
@@ -299,8 +333,17 @@ pub(crate) fn completer_input(context: &Context, wanted: DeclaredInputs) -> Valu
     let span = context.span;
     let mut record = Record::new();
 
+    // One token walk serves both token fields.
+    let tokens = if wanted.token || wanted.tokens {
+        tokens_at_cursor(context)
+    } else {
+        Vec::new()
+    };
     if wanted.token {
-        record.insert("token", token_value(context));
+        record.insert("token", token_value(context, &tokens));
+    }
+    if wanted.tokens {
+        record.insert("tokens", tokens_value(context, &tokens));
     }
     if wanted.place {
         record.insert("place", place_of(context));

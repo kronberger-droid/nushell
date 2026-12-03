@@ -1618,6 +1618,35 @@ fn external_completer_pass_flags() {
     assert_eq!("--", suggestions.get(2).unwrap().value);
 }
 
+/// `tokens` is the call at the cursor rather than the line, so a Carapace-style completer
+/// hands its tool the right command after a pipe or inside a closure.
+#[test]
+fn external_completer_tokens_are_the_call_at_the_cursor() {
+    let block = "{|tokens| $tokens.text}";
+
+    let suggestions = run_external_completion(block, "ls | gh alias ");
+    match_suggestions(&vec!["gh", "alias", ""], &suggestions);
+
+    let suggestions = run_external_completion(block, "do { gh api --");
+    match_suggestions(&vec!["gh", "api", "--"], &suggestions);
+}
+
+/// An alias reaches `tokens` expanded, the way the parser sees the call.
+#[test]
+fn external_completer_tokens_expand_an_alias() {
+    let (_, _, mut engine, mut stack) = new_engine();
+    let setup = /* lang=nu */ "
+        alias ga = gh alias
+        $env.config.completions.external.completer = {|tokens| $tokens.text }
+    ";
+    assert!(support::merge_input(setup.as_bytes(), &mut engine, &mut stack).is_ok());
+
+    let mut completer = NuCompleter::new(Arc::new(engine), Arc::new(stack));
+    let input = "ga list --";
+    let suggestions = completer.complete_blocking(input, input.len());
+    match_suggestions(&vec!["gh", "alias", "list", "--"], &suggestions);
+}
+
 /// Fallback to file completions when external completer returns null
 #[test]
 fn external_completer_fallback() {

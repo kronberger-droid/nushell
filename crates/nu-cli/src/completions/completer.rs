@@ -2505,6 +2505,52 @@ mod completer_tests {
         );
     }
 
+    /// `tokens` is the call at the cursor, head first: the list the old `spans` held.
+    #[test]
+    fn tokens_are_the_call_at_the_cursor() {
+        let engine_state = test_engine();
+        let engine = CompletionEngine::new(&engine_state, &Stack::new());
+
+        let texts = |line: &str| -> Vec<String> {
+            let input = engine.completer_input_at(line, line.len(), DeclaredInputs::all());
+            input
+                .get_data_by_key("tokens")
+                .expect("tokens")
+                .into_list()
+                .expect("a list of tokens")
+                .into_iter()
+                .map(|row| {
+                    row.get_data_by_key("text")
+                        .and_then(|text| text.coerce_into_string().ok())
+                        .expect("the token's text")
+                })
+                .collect()
+        };
+
+        assert_eq!(texts("cargo bui"), ["cargo", "bui"]);
+        assert_eq!(texts("ls | cargo bui"), ["cargo", "bui"], "after a pipe");
+        assert_eq!(
+            texts("ls; cargo bui"),
+            ["cargo", "bui"],
+            "after a separator"
+        );
+        assert_eq!(
+            texts("do { cargo bui"),
+            ["cargo", "bui"],
+            "inside a closure"
+        );
+        assert_eq!(
+            texts("echo (cargo bui"),
+            ["cargo", "bui"],
+            "inside a subexpression"
+        );
+        assert_eq!(
+            texts("cargo run -- (gh alias "),
+            ["gh", "alias", ""],
+            "the fresh slot after a space is a row of its own"
+        );
+    }
+
     /// Mid-token and mid-flag adversarial cases for place/token agreement.
     #[test]
     fn token_span_matches_place_target_for_flags_and_values() {

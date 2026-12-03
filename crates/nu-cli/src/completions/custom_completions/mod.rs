@@ -82,7 +82,7 @@ fn engine_state_for_completion<'a>(
 }
 
 /// Fields available to a custom completer.
-pub(crate) const INPUT_FIELDS: [&str; 3] = ["token", "place", "buffer"];
+pub(crate) const INPUT_FIELDS: [&str; 4] = ["token", "tokens", "place", "buffer"];
 
 /// A legacy positional interface which predates named completion inputs.
 #[derive(Debug, Clone, Copy)]
@@ -102,9 +102,7 @@ impl LegacyInputKind {
                 "use `[buffer, place]`; `$buffer` replaces the old context and \
                  `$place.cursor` replaces its position"
             }
-            Self::Command => {
-                "use `[buffer]`; split or parse `$buffer` if the old token list is needed"
-            }
+            Self::Command => "use `[tokens]`; `$tokens.text` is the old list",
             Self::Menu => "use `[buffer, place]`; `$place.cursor` replaces the old position",
         }
     }
@@ -250,7 +248,7 @@ pub fn flush_completion_warnings(engine_state: &EngineState, stack: &Stack) {
 
 /// Bind declared positional names to matching fields in the input record.
 ///
-/// A non-`token`/`place`/`buffer` name in either of the first two slots receives its old
+/// A name outside [`INPUT_FIELDS`] in either of the first two slots receives its old
 /// positional value through [`LegacyInputs`] instead of `nothing`. This keeps scripts such as
 /// fzf's `{|spans|}` and zoxide's `[context, pos]` working while they migrate. Other unknown
 /// inputs still receive `nothing` with a diagnostic.

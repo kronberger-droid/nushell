@@ -72,7 +72,7 @@ impl Command for CommandlineComplete {
             )
             .switch(
                 "input",
-                "Output the record a completer would receive here (`{token, place, buffer}`), \
+                "Output the record a completer would receive here (`{token, tokens, place, buffer}`), \
                  instead of completions.",
                 Some('i'),
             )
@@ -253,6 +253,12 @@ completions, which is the supported way to develop and test a completer from ins
                 description: "Inspect what a completer would be handed at the cursor, including \
                               the argument's declared shape.",
                 example: "'cd ma' | commandline complete --input | get place.shape",
+                result: None,
+            },
+            Example {
+                description: "The words of the call at the cursor, for a completer that hands \
+                              them to an external tool: the call after the pipe, not the line.",
+                example: "'ls | gh alias ' | commandline complete --input | get tokens.text",
                 result: None,
             },
         ]
