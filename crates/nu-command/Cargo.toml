@@ -245,6 +245,8 @@ network = [
 	"uuid",
 ]
 
+# TLS backends for `network`. They are additive: with both enabled, `native-tls`
+# backs the `http` commands, so enabling it on top of the defaults takes effect.
 native-tls = ["dep:native-tls", "update-informer/native-tls", "ureq/native-tls"]
 rustls-tls = [
 	"dep:rustls-native-certs",

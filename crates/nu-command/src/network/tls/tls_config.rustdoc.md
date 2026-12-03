@@ -6,8 +6,8 @@ The returned connector enables `ureq` to perform HTTPS requests.
 If `allow_insecure` is set to `true`, certificate verification is disabled.
 
 This function is only available when the `network` feature is enabled,
-and requires exactly one of the `native-tls` or `rustls-tls` features to 
-be active.
+and requires at least one of the `native-tls` or `rustls-tls` features to 
+be active. If both are active, `native-tls` is used.
 
 # With `native-tls`
 

@@ -3,7 +3,6 @@ use std::sync::{Arc, OnceLock};
 use nu_protocol::ShellError;
 use nu_protocol::shell_error::generic::GenericError;
 use rustls::crypto::CryptoProvider;
-use ureq::tls::{RootCerts, TlsConfig};
 
 // TODO: replace all these generic errors with proper errors
 
@@ -95,8 +94,12 @@ impl NuCryptoProvider {
     }
 }
 
+// `native-tls` takes precedence when both backends are enabled, see the module docs.
+#[cfg(not(feature = "native-tls"))]
 #[doc = include_str!("./tls_config.rustdoc.md")]
-pub fn tls_config(allow_insecure: bool) -> Result<TlsConfig, ShellError> {
+pub fn tls_config(allow_insecure: bool) -> Result<ureq::tls::TlsConfig, ShellError> {
+    use ureq::tls::{RootCerts, TlsConfig};
+
     let crypto_provider = CRYPTO_PROVIDER.get()?;
     let config = match allow_insecure {
         false => {
@@ -132,9 +135,9 @@ pub fn tls_config(allow_insecure: bool) -> Result<TlsConfig, ShellError> {
 /// However this impl still works and is expected to work, especially for platforms that not
 /// properly support `rustls-platform-verifier`.
 #[cfg(feature = "os")]
-pub fn native_certs() -> RootCerts {
+pub fn native_certs() -> ureq::tls::RootCerts {
     use rustls_native_certs::CertificateResult;
-    use ureq::tls::Certificate;
+    use ureq::tls::{Certificate, RootCerts};
 
     let CertificateResult { certs, errors, .. } = rustls_native_certs::load_native_certs();
 
