@@ -6,7 +6,8 @@
 # source edit recompiles the workspace crates and nothing else, and a binary
 # cache can serve the dependency builds across commits.
 #
-# `default.nix` stays the generic, nixpkgs-style expression for non-flake use.
+# This is what the flake builds by default. `default.nix` stays the generic,
+# nixpkgs-style expression: opt-in from the flake, and for non-flake use.
 {
   lib,
   stdenv,

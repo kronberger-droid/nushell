@@ -36,29 +36,114 @@
       # The toolchain pinned in rust-toolchain.toml, the one CI builds with.
       toolchain = pkgs: (rustBin pkgs).fromRustupToolchainFile ./rust-toolchain.toml;
 
-      # bindgen's setup hook for a toolchain; only clang-based stdenvs use it.
-      bindgenHook =
+      # nixpkgs' `rustPlatform` around a toolchain.
+      rustPlatformFor =
         pkgs: rust:
-        (pkgs.makeRustPlatform {
+        pkgs.makeRustPlatform {
           cargo = rust;
           rustc = rust;
-        }).bindgenHook;
+        };
+
+      # bindgen's setup hook for a toolchain; only clang-based stdenvs use it.
+      bindgenHook = pkgs: rust: (rustPlatformFor pkgs rust).bindgenHook;
+
+      # The commit this flake was fetched at, for `version` to show.
+      commitHash = inputs.self.rev or inputs.self.dirtyRev or null;
+
+      # The in-tree plugins and what each needs on top of ./scripts/nix.
+      # `nushell` is the package that expression builds for `pkgs`.
+      pluginArgs = pkgs: nushell: {
+        formats = { };
+        gstat.buildInputs = with pkgs; [
+          openssl
+          libgit2
+        ];
+        inc = { };
+        polars = {
+          buildInputs =
+            with pkgs;
+            [
+              openssl
+              aws-lc
+            ]
+            ++ nushell.buildInputs;
+          checkFlags = [
+            "--skip=dataframe::command::core::to_repr::test::test_examples"
+          ];
+        };
+        query.buildInputs = with pkgs; [
+          openssl
+          curlMinimal
+        ];
+      };
+
+      # `nushell` and `plugins` from ./scripts/nix, the `buildRustPackage`
+      # expression. One derivation each, shaped like the ones in nixpkgs, so
+      # `.override` and `.overrideAttrs` behave as they do there.
+      rustPlatformBuild =
+        pkgs:
+        let
+          rustPlatform = rustPlatformFor pkgs (toolchain pkgs);
+          nushell = pkgs.callPackage ./scripts/nix {
+            inherit rustPlatform;
+            NU_COMMIT_HASH = if commitHash == null then "" else commitHash;
+          };
+        in
+        {
+          inherit nushell;
+          plugins = lib.mapAttrs (
+            name: args:
+            pkgs.callPackage ./scripts/nix (
+              {
+                inherit rustPlatform;
+                pname = "nu_plugin_${name}";
+                extraCargo = ./crates + "/nu_plugin_${name}/Cargo.toml";
+                buildAndTestSubdir = "crates/nu_plugin_${name}";
+                nativeBuildInputs = [
+                  pkgs.pkg-config
+                ]
+                ++ lib.optionals pkgs.stdenv.cc.isClang [ rustPlatform.bindgenHook ];
+              }
+              // args
+            )
+          ) (pluginArgs pkgs nushell);
+        };
+
+      # The whole result of ./scripts/nix/crane.nix for a package set: `nushell`,
+      # `plugins` and `checks`. It takes `.override`: `nushellSrc` builds another
+      # checkout with this expression, `craneLib` swaps the toolchain, `profile`
+      # the cargo profile.
+      craneFor =
+        pkgs:
+        pkgs.callPackage ./scripts/nix/crane.nix {
+          # A function, so that crane picks the package set the toolchain has
+          # to come from when `pkgs` is a cross-compiling one.
+          craneLib = (inputs.crane.mkLib pkgs).overrideToolchain toolchain;
+          bindgenHook = bindgenHook pkgs (toolchain pkgs);
+          inherit commitHash;
+        };
 
       # Replaces nixpkgs' nushell and its in-tree plugins with builds of this
-      # source tree. `nushellCrane` is the whole result of ./scripts/nix/crane.nix
-      # and takes `.override`: `nushellSrc` builds another checkout with this
-      # expression, `craneLib` swaps the toolchain, `profile` the cargo profile.
+      # source tree. Crane is the default since it is what a binary cache can
+      # serve across commits: its dependency builds only change with Cargo.lock,
+      # the toolchain or nixpkgs.
       overlay = final: previous: {
-        nushellCrane = final.callPackage ./scripts/nix/crane.nix {
-          # A function, so that crane picks the package set the toolchain has
-          # to come from when `final` is a cross-compiling one.
-          craneLib = (inputs.crane.mkLib final).overrideToolchain toolchain;
-          bindgenHook = bindgenHook final (toolchain final);
-          commitHash = inputs.self.rev or inputs.self.dirtyRev or null;
-        };
+        nushellCrane = craneFor final;
         nushell = final.nushellCrane.nushell;
         nushellPlugins = previous.nushellPlugins // final.nushellCrane.plugins;
       };
+
+      # The opt-in alternative to `overlay`: the same two attributes from
+      # ./scripts/nix, for consumers who want packages shaped like nixpkgs'.
+      rustPlatformOverlay =
+        final: previous:
+        let
+          built = rustPlatformBuild final;
+        in
+        {
+          inherit (built) nushell;
+          nushellPlugins = previous.nushellPlugins // built.plugins;
+        };
 
       forEachSupportedSystem =
         f:
@@ -73,12 +158,29 @@
         );
     in
     {
-      overlays.default = overlay;
+      overlays = {
+        default = overlay;
+        rustPlatform = rustPlatformOverlay;
+      };
 
       packages = forEachSupportedSystem (
         { pkgs, ... }:
         let
           inherit (pkgs.nushellCrane) plugins;
+          built = rustPlatformBuild pkgs;
+
+          # nu and all the plugins in one profile entry. The plugins still have
+          # to be registered with `plugin add`.
+          full =
+            nushell: plugins:
+            pkgs.symlinkJoin {
+              name = "nushell-full-${nushell.version}";
+              paths = [ nushell ] ++ lib.attrValues plugins;
+              passthru = nushell.passthru or { };
+              meta = nushell.meta // {
+                description = "Nushell with the plugins built from its workspace";
+              };
+            };
         in
         # Every plugin under its binary name, e.g. `nix run .#nu_plugin_polars`.
         lib.mapAttrs' (name: lib.nameValuePair "nu_plugin_${name}") plugins
@@ -86,24 +188,23 @@
           inherit (pkgs) nushell;
           default = pkgs.nushell;
           dev = (pkgs.nushellCrane.override { profile = "dev"; }).nushell;
-          # nu and all the plugins in one profile entry. The plugins still have
-          # to be registered with `plugin add`.
-          full = pkgs.symlinkJoin {
-            name = "nushell-full-${pkgs.nushell.version}";
-            paths = [ pkgs.nushell ] ++ lib.attrValues plugins;
-            inherit (pkgs.nushell) passthru;
-            meta = pkgs.nushell.meta // {
-              description = "Nushell with the plugins built from its workspace";
-            };
-          };
+          full = full pkgs.nushell plugins;
+
+          # The same packages built with `buildRustPackage`.
+          rustPlatform = built.nushell;
+          rustPlatform-dev = built.nushell.override { buildType = "debug"; };
+          rustPlatform-full = full built.nushell built.plugins;
         }
       );
 
-      # The plugins as a set, in the shape of nixpkgs' `nushellPlugins`.
       legacyPackages = forEachSupportedSystem (
         { pkgs, ... }:
         {
+          # The plugins as a set, in the shape of nixpkgs' `nushellPlugins`.
           nushellPlugins = pkgs.nushellCrane.plugins;
+          # `nushell` and `plugins` built with `buildRustPackage`, e.g.
+          # `.#nushellRustPlatform.plugins.polars`.
+          nushellRustPlatform = rustPlatformBuild pkgs;
         }
       );
 
