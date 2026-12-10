@@ -7761,7 +7761,7 @@ dependencies = [
 [[package]]
 name = "reedline"
 version = "0.53.0"
-source = "git+https://github.com/nushell/reedline?branch=main#514fe9bf2d2c3ab067cc9ce69a25b0ed7cc501cd"
+source = "git+https://github.com/kronberger-droid/reedline?branch=main#1008524db65ac18e271dd4ac615fe57b9a3b93d8"
 dependencies = [
  "arboard",
  "crossterm",
@@ -7772,6 +7772,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
+ "signal-hook 0.3.18",
  "strip-ansi-escapes",
  "strum",
  "unicode-segmentation",
