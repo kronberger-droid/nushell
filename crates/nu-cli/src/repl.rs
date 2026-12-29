@@ -27,7 +27,8 @@ use nu_path::AbsolutePathBuf;
 use nu_protocol::shell_error::io::IoError;
 use nu_protocol::{BannerKind, ShellIntegrationConfig, ShellWarning, shell_error};
 use nu_protocol::{
-    Config, HistoryConfig, HistoryFileFormat, PipelineData, ShellError, Span, Spanned, Value,
+    Config, HistoryConfig, HistoryFileFormat, PipelineData, PromptAnchor, ShellError, Span,
+    Spanned, Value,
     config::NuCursorShape,
     engine::{EngineState, JobOutput, Stack},
     report_shell_error, report_shell_warning,
@@ -970,6 +971,11 @@ fn loop_iteration(ctx: LoopContext) -> (bool, Stack, Reedline) {
             &config,
             term_program_is_vscode,
         ))
+        .with_prompt_anchor(match config.prompt.anchor {
+            PromptAnchor::Flow => reedline::PromptAnchor::Flow,
+            PromptAnchor::Row(row) => reedline::PromptAnchor::Row(row),
+            PromptAnchor::Bottom => reedline::PromptAnchor::Bottom,
+        })
         .with_mouse_click(if config.shell_integration.osc133 {
             MouseClickMode::Enabled
         } else {

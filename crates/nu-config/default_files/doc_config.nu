@@ -846,6 +846,14 @@ $env.config.prompt.multiline = "::: "
 # Default: false
 $env.config.prompt.render_right_on_last_line = false
 
+# prompt.anchor (string|int|nothing): Hold the prompt to a row of the screen.
+# null: The prompt is drawn right below the output before it.
+# "top": The prompt starts on the first row, output is scrolled up above it.
+# "bottom": The prompt ends on the last row.
+# int: The prompt starts on this row, counted from 0.
+# Default: null
+$env.config.prompt.anchor = null
+
 # The transient prompt replaces the real one in scrollback once a line is
 # submitted, which is useful for condensing a multi-line prompt into something
 # compact. Every key below mirrors one above.

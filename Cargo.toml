@@ -533,7 +533,8 @@ bench = false
 # To use a development version of a dependency please use a global override here
 # changing versions in each sub-crate of the workspace is tedious
 [patch.crates-io]
-reedline = { git = "https://github.com/nushell/reedline", branch = "main" }
+# nushell/reedline#1407, the anchored prompt
+reedline = { git = "https://github.com/kronberger-droid/reedline", rev = "b36b99dfe520ddd2bec153d8bb3e1364e17dd6e9" }
 # nu-ansi-term = { git = "https://github.com/nushell/nu-ansi-term.git", branch = "main" }
 
 # Run all benchmarks with `cargo bench`

@@ -7867,7 +7867,7 @@ dependencies = [
 [[package]]
 name = "reedline"
 version = "0.54.0"
-source = "git+https://github.com/nushell/reedline?branch=main#b6d67b84f9b230b3a051d093623fd21df0679993"
+source = "git+https://github.com/kronberger-droid/reedline?rev=b36b99dfe520ddd2bec153d8bb3e1364e17dd6e9#b36b99dfe520ddd2bec153d8bb3e1364e17dd6e9"
 dependencies = [
  "arboard",
  "crossterm",

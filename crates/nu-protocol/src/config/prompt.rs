@@ -29,6 +29,8 @@ pub struct PromptConfig {
     /// Whether the right prompt sits on the last line of a multi-line left
     /// prompt. Renamed from `$env.config.render_right_prompt_on_last_line`.
     pub render_right_on_last_line: bool,
+    /// The row of the screen the prompt is held to.
+    pub anchor: PromptAnchor,
     /// Overrides applied once a line is submitted and the prompt is redrawn.
     pub transient: TransientPromptConfig,
 }
@@ -49,8 +51,56 @@ impl Default for PromptConfig {
             vi_visual: Value::string("+ ", Span::unknown()),
             multiline: Value::string("::: ", Span::unknown()),
             render_right_on_last_line: false,
+            anchor: PromptAnchor::default(),
             transient: TransientPromptConfig::default(),
         }
+    }
+}
+
+/// Where the prompt is drawn on the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PromptAnchor {
+    /// Right below the output before it (`null`).
+    #[default]
+    Flow,
+    /// From this row of the screen down, counted from `0`, which is also `"top"`.
+    Row(u16),
+    /// Ending on the last row of the screen (`"bottom"`).
+    Bottom,
+}
+
+impl IntoValue for PromptAnchor {
+    fn into_value(self, span: Span) -> Value {
+        match self {
+            Self::Flow => Value::nothing(span),
+            Self::Row(0) => Value::string("top", span),
+            Self::Row(row) => Value::int(row.into(), span),
+            Self::Bottom => Value::string("bottom", span),
+        }
+    }
+}
+
+impl UpdateFromValue for PromptAnchor {
+    fn update<'a>(
+        &mut self,
+        value: &'a Value,
+        path: &mut ConfigPath<'a>,
+        errors: &mut ConfigErrors,
+    ) {
+        let expected = "'top', 'bottom', null or a row from 0 up";
+        *self = match value {
+            Value::Nothing { .. } => Self::Flow,
+            Value::String { val, .. } => match val.as_str() {
+                "top" => Self::Row(0),
+                "bottom" => Self::Bottom,
+                _ => return errors.invalid_value(path, expected, value),
+            },
+            Value::Int { val, .. } => match u16::try_from(*val) {
+                Ok(row) => Self::Row(row),
+                Err(_) => return errors.invalid_value(path, expected, value),
+            },
+            _ => return errors.type_mismatch(path, Type::custom("string, int or nothing"), value),
+        };
     }
 }
 
@@ -191,6 +241,7 @@ impl UpdateFromValue for PromptConfig {
                 "render_right_on_last_line" => {
                     self.render_right_on_last_line.update(val, path, errors)
                 }
+                "anchor" => self.anchor.update(val, path, errors),
                 "transient" => self.transient.update(val, path, errors),
                 _ => errors.unknown_option(path, val),
             }
@@ -216,6 +267,7 @@ mod tests {
                 vi_visual: Value::test_string("V "),
                 multiline: Value::test_string(".. "),
                 render_right_on_last_line: true,
+                anchor: PromptAnchor::Row(3),
                 transient: TransientPromptConfig {
                     left: Some(Value::test_string("tleft ")),
                     right: Some(Value::test_string("tright ")),
@@ -236,6 +288,7 @@ mod tests {
                 "vi_visual" => Value::test_string("V "),
                 "multiline" => Value::test_string(".. "),
                 "render_right_on_last_line" => Value::test_bool(true),
+                "anchor" => Value::test_int(3),
                 "transient" => Value::test_record(record! {
                     "left" => Value::test_string("tleft "),
                     "right" => Value::test_string("tright "),
@@ -312,6 +365,25 @@ mod tests {
         let mut result = PromptConfig::default();
         result.update(&record, &mut ConfigPath::new(), &mut errors);
         (result, errors.has_errors())
+    }
+
+    #[test]
+    fn anchor_reads_rows_and_names_and_rejects_the_rest() {
+        let read = |anchor| {
+            let (prompt, has_errors) =
+                update_prompt(Value::test_record(record! { "anchor" => anchor }));
+            (!has_errors).then_some(prompt.anchor)
+        };
+        assert_eq!(read(Value::test_nothing()), Some(PromptAnchor::Flow));
+        assert_eq!(read(Value::test_string("top")), Some(PromptAnchor::Row(0)));
+        assert_eq!(read(Value::test_int(5)), Some(PromptAnchor::Row(5)));
+        assert_eq!(
+            read(Value::test_string("bottom")),
+            Some(PromptAnchor::Bottom)
+        );
+        assert_eq!(read(Value::test_string("middle")), None);
+        assert_eq!(read(Value::test_int(-1)), None);
+        assert_eq!(read(Value::test_bool(true)), None);
     }
 
     #[test]
