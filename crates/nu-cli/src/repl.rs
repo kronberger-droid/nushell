@@ -974,7 +974,7 @@ fn loop_iteration(ctx: LoopContext) -> (bool, Stack, Reedline) {
         .with_prompt_anchor(match config.prompt.anchor {
             PromptAnchor::Flow => reedline::PromptAnchor::Flow,
             PromptAnchor::Row(row) => reedline::PromptAnchor::Row(row),
-            PromptAnchor::Bottom => reedline::PromptAnchor::Bottom,
+            PromptAnchor::Bottom(free) => reedline::PromptAnchor::Bottom(free),
         })
         .with_mouse_click(if config.shell_integration.osc133 {
             MouseClickMode::Enabled

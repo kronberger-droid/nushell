@@ -534,7 +534,7 @@ bench = false
 # changing versions in each sub-crate of the workspace is tedious
 [patch.crates-io]
 # nushell/reedline#1407, the anchored prompt
-reedline = { git = "https://github.com/kronberger-droid/reedline", rev = "b36b99dfe520ddd2bec153d8bb3e1364e17dd6e9" }
+reedline = { git = "https://github.com/kronberger-droid/reedline", rev = "e1e51bbea1fa467877abe601adb1c8789928fa89" }
 # nu-ansi-term = { git = "https://github.com/nushell/nu-ansi-term.git", branch = "main" }
 
 # Run all benchmarks with `cargo bench`

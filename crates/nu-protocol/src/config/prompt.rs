@@ -65,8 +65,9 @@ pub enum PromptAnchor {
     Flow,
     /// From this row of the screen down, counted from `0`, which is also `"top"`.
     Row(u16),
-    /// Ending on the last row of the screen (`"bottom"`).
-    Bottom,
+    /// Ending this many rows above the last one of the screen. In the config
+    /// the last row is `-1`, which is also `"bottom"`.
+    Bottom(u16),
 }
 
 impl IntoValue for PromptAnchor {
@@ -75,7 +76,8 @@ impl IntoValue for PromptAnchor {
             Self::Flow => Value::nothing(span),
             Self::Row(0) => Value::string("top", span),
             Self::Row(row) => Value::int(row.into(), span),
-            Self::Bottom => Value::string("bottom", span),
+            Self::Bottom(0) => Value::string("bottom", span),
+            Self::Bottom(free) => Value::int(-1 - i64::from(free), span),
         }
     }
 }
@@ -87,18 +89,23 @@ impl UpdateFromValue for PromptAnchor {
         path: &mut ConfigPath<'a>,
         errors: &mut ConfigErrors,
     ) {
-        let expected = "'top', 'bottom', null or a row from 0 up";
+        let expected = "'top', 'bottom', null, a row from 0 up or one from the last, -1";
         *self = match value {
             Value::Nothing { .. } => Self::Flow,
             Value::String { val, .. } => match val.as_str() {
                 "top" => Self::Row(0),
-                "bottom" => Self::Bottom,
+                "bottom" => Self::Bottom(0),
                 _ => return errors.invalid_value(path, expected, value),
             },
-            Value::Int { val, .. } => match u16::try_from(*val) {
-                Ok(row) => Self::Row(row),
-                Err(_) => return errors.invalid_value(path, expected, value),
-            },
+            Value::Int { val, .. } => {
+                // `-1` is the last row, which leaves none free below: `!-1 == 0`.
+                let row = if *val < 0 { !*val } else { *val };
+                match u16::try_from(row) {
+                    Ok(free) if *val < 0 => Self::Bottom(free),
+                    Ok(row) => Self::Row(row),
+                    Err(_) => return errors.invalid_value(path, expected, value),
+                }
+            }
             _ => return errors.type_mismatch(path, Type::custom("string, int or nothing"), value),
         };
     }
@@ -379,11 +386,31 @@ mod tests {
         assert_eq!(read(Value::test_int(5)), Some(PromptAnchor::Row(5)));
         assert_eq!(
             read(Value::test_string("bottom")),
-            Some(PromptAnchor::Bottom)
+            Some(PromptAnchor::Bottom(0))
         );
+        assert_eq!(read(Value::test_int(-1)), Some(PromptAnchor::Bottom(0)));
+        assert_eq!(read(Value::test_int(-3)), Some(PromptAnchor::Bottom(2)));
         assert_eq!(read(Value::test_string("middle")), None);
-        assert_eq!(read(Value::test_int(-1)), None);
+        assert_eq!(read(Value::test_int(70_000)), None);
+        assert_eq!(read(Value::test_int(i64::MIN)), None);
         assert_eq!(read(Value::test_bool(true)), None);
+    }
+
+    #[test]
+    fn anchor_reads_back_what_it_shows() {
+        for anchor in [
+            PromptAnchor::Flow,
+            PromptAnchor::Row(0),
+            PromptAnchor::Row(5),
+            PromptAnchor::Bottom(0),
+            PromptAnchor::Bottom(2),
+        ] {
+            let shown = anchor.into_value(Span::test_data());
+            let (prompt, has_errors) =
+                update_prompt(Value::test_record(record! { "anchor" => shown }));
+            assert!(!has_errors);
+            assert_eq!(prompt.anchor, anchor);
+        }
     }
 
     #[test]

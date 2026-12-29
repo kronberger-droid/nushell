@@ -850,7 +850,9 @@ $env.config.prompt.render_right_on_last_line = false
 # null: The prompt is drawn right below the output before it.
 # "top": The prompt starts on the first row, output is scrolled up above it.
 # "bottom": The prompt ends on the last row.
-# int: The prompt starts on this row, counted from 0.
+# int from 0 up: The prompt starts on this row, counted from 0.
+# int below 0: The prompt ends on this row, counted from the last one, which is
+#   -1. With -3 two rows stay free below it, and menus open into them.
 # Default: null
 $env.config.prompt.anchor = null
 
